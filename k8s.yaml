@@ -1,0 +1,131 @@
+# deck.gl Layer Manager on Kubernetes: Deployment + Service + Ingress, plus a 1Gi PVC mounted at
+# nginx's /files/ (the directory nginx.conf serves, with a listing, for datasets read by DuckDB
+# queries; see EXAMPLES.md).
+#
+#   kubectl apply -f k8s.yaml
+#   # copy datasets in (the image's busybox provides the `tar` kubectl cp needs):
+#   kubectl cp ./files/SUP_SUPPORT.txt "$(kubectl get pod -l app.kubernetes.io/name=deckgl-layer-manager -o name | cut -d/ -f2)":/usr/share/nginx/html/files/
+#
+# Edit before applying: the image (your Docker Hub user, see .github/workflows/docker.yml), the
+# Ingress host, and ingressClassName / storageClassName for your cluster.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: deckgl-layer-manager-files
+  labels:
+    app.kubernetes.io/name: deckgl-layer-manager
+spec:
+  accessModes: [ReadWriteOnce]
+  # storageClassName: standard   # omit to use the cluster's default StorageClass
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: deckgl-layer-manager
+  labels:
+    app.kubernetes.io/name: deckgl-layer-manager
+spec:
+  replicas: 1
+  # The ReadWriteOnce volume can only be attached to one node at a time: stop the old pod before
+  # starting the new one, rather than a rolling update that could hang waiting for the volume.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: deckgl-layer-manager
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: deckgl-layer-manager
+    spec:
+      # The image runs nginx as uid 101 (nginx-unprivileged). fsGroup makes the volume writable by
+      # that group, so `kubectl cp` (which runs as the same user) can add datasets.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        fsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: docker.io/YOUR_DOCKERHUB_USER/deckgl-layer-manager:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          volumeMounts:
+            - name: files
+              mountPath: /usr/share/nginx/html/files
+            # The only place nginx writes, with the root filesystem read-only: nginx-unprivileged
+            # keeps its PID file and temp directories (client_temp, proxy_temp, …) under /tmp.
+            # Logs go to stdout/stderr.
+            - name: tmp
+              mountPath: /tmp
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            # The image's startup scripts that edit config (IPv6 listen, envsubst templates) see a
+            # read-only /etc/nginx and skip themselves: nginx.conf already listens on IPv6 and the
+            # image has no templates.
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: files
+          persistentVolumeClaim:
+            claimName: deckgl-layer-manager-files
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: deckgl-layer-manager
+  labels:
+    app.kubernetes.io/name: deckgl-layer-manager
+spec:
+  selector:
+    app.kubernetes.io/name: deckgl-layer-manager
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: deckgl-layer-manager
+  labels:
+    app.kubernetes.io/name: deckgl-layer-manager
+  # annotations:
+  #   cert-manager.io/cluster-issuer: letsencrypt   # if you use cert-manager for the TLS block below
+spec:
+  ingressClassName: nginx
+  rules:
+    - host: deckgl.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: deckgl-layer-manager
+                port:
+                  name: http
+  # tls:
+  #   - hosts: [deckgl.example.com]
+  #     secretName: deckgl-layer-manager-tls

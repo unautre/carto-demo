@@ -30,12 +30,14 @@ npm run build    # type-check + production build in dist/
 
 ## Docker
 
-The image builds the app with Node, then serves the compiled `dist/` with nginx on port 80:
+The image builds the app with Node, then serves the compiled `dist/` with nginx on port 8080. nginx runs as a non-root user (`nginxinc/nginx-unprivileged`):
 
 ```bash
 docker build -t deckgl-layer-manager .
-docker run --rm -p 8080:80 deckgl-layer-manager   # http://localhost:8080
+docker run --rm -p 8080:8080 deckgl-layer-manager   # http://localhost:8080
 ```
+
+[k8s.yaml](k8s.yaml) deploys it to Kubernetes: a Deployment, Service and Ingress, plus a 1Gi PVC mounted on `/files/` for datasets (edit the image, host and class names first).
 
 `nginx.conf` caches the hashed files in `/assets` for a year and makes the browser revalidate `index.html`, so a new deployment shows up on the next reload. It also serves a `/files/` directory, for sharing datasets with DuckDB queries (see [EXAMPLES.md](EXAMPLES.md)).
 
