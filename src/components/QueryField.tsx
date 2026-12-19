@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { CodeEditor } from './CodeEditor';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { CodeEditor, type CodeEditorLanguage } from './CodeEditor';
 import type { QueryTemplateContext } from '../sources/queryTemplate';
 
 interface QueryRunResult {
@@ -14,10 +14,16 @@ interface QueryFieldProps {
   queryCtx: QueryTemplateContext;
   /** Runs `query` (not necessarily the saved one — the modal lets you try an edit before committing it) and returns its rows. */
   run: (query: string, ctx: QueryTemplateContext) => Promise<QueryRunResult>;
+  /** Defaults to SQL; the same field/dialog also edits non-query code that can be test-run, e.g. a `.proto` schema. */
+  language?: CodeEditorLanguage;
+  /** Shown under the editor; defaults to the `{{timestamp}}` etc. placeholder help that applies to SQL queries. */
+  hint?: ReactNode;
+  runLabel?: string;
+  saveLabel?: string;
 }
 
 /** A SQL query field: a one-line preview + "Edit" button that opens `QueryEditorDialog` to write and test it. */
-export function QueryField({ label, query, onSave, queryCtx, run }: QueryFieldProps) {
+export function QueryField({ label, query, onSave, queryCtx, run, language, hint, runLabel, saveLabel }: QueryFieldProps) {
   const [open, setOpen] = useState(false);
   const preview = query.trim().split('\n')[0];
   return (
@@ -25,7 +31,7 @@ export function QueryField({ label, query, onSave, queryCtx, run }: QueryFieldPr
       <label className="field">
         <span>{label}</span>
         <button type="button" className="query-trigger" onClick={() => setOpen(true)}>
-          <code>{preview || 'Click to write a query…'}</code>
+          <code>{preview || (language && language !== 'sql' ? 'Click to edit…' : 'Click to write a query…')}</code>
           <span className="muted">Edit…</span>
         </button>
       </label>
@@ -35,6 +41,10 @@ export function QueryField({ label, query, onSave, queryCtx, run }: QueryFieldPr
           initialQuery={query}
           queryCtx={queryCtx}
           run={run}
+          language={language}
+          hint={hint}
+          runLabel={runLabel}
+          saveLabel={saveLabel}
           onSave={(q) => {
             onSave(q);
             setOpen(false);
@@ -46,7 +56,7 @@ export function QueryField({ label, query, onSave, queryCtx, run }: QueryFieldPr
   );
 }
 
-interface QueryEditorDialogProps {
+interface QueryEditorDialogProps extends Pick<QueryFieldProps, 'language' | 'hint' | 'runLabel' | 'saveLabel'> {
   label: string;
   initialQuery: string;
   queryCtx: QueryTemplateContext;
@@ -70,7 +80,28 @@ function formatCell(v: unknown): string {
   return String(v);
 }
 
-function QueryEditorDialog({ label, initialQuery, queryCtx, run, onSave, onClose }: QueryEditorDialogProps) {
+const SQL_HINT = (
+  <>
+    <code>{'{{timestamp}}'}</code>, <code>{'{{timeRangeStart}}'}</code> and <code>{'{{timeRangeEnd}}'}</code> are replaced with epoch-ms
+    numbers before the query runs — the Timeline widget's position/range if it's enabled, else all three are "now".{' '}
+    <code>{'{{bboxWest}}'}</code>, <code>{'{{bboxSouth}}'}</code>, <code>{'{{bboxEast}}'}</code> and <code>{'{{bboxNorth}}'}</code> are
+    replaced with the map's current extent in degrees. Resolved fresh each time the query runs — <em>Run query</em> here, or when the layer
+    loads or reloads.
+  </>
+);
+
+function QueryEditorDialog({
+  label,
+  initialQuery,
+  queryCtx,
+  run,
+  language = 'sql',
+  hint = SQL_HINT,
+  runLabel = 'Run query',
+  saveLabel = 'Use this query',
+  onSave,
+  onClose,
+}: QueryEditorDialogProps) {
   const [query, setQuery] = useState(initialQuery);
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<TableResult | null>(null);
@@ -104,18 +135,12 @@ function QueryEditorDialog({ label, initialQuery, queryCtx, run, onSave, onClose
           <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
         </header>
 
-        <CodeEditor language="sql" value={query} onChange={setQuery} minHeight="220px" autoFocus />
-        <p className="muted hint">
-          <code>{'{{timestamp}}'}</code>, <code>{'{{timeRangeStart}}'}</code> and <code>{'{{timeRangeEnd}}'}</code> are replaced with epoch-ms
-          numbers before the query runs — the Timeline widget's position/range if it's enabled, else all three are "now".{' '}
-          <code>{'{{bboxWest}}'}</code>, <code>{'{{bboxSouth}}'}</code>, <code>{'{{bboxEast}}'}</code> and <code>{'{{bboxNorth}}'}</code> are
-          replaced with the map's current extent in degrees. Resolved fresh each time the query runs — <em>Run query</em> here, or when the layer
-          loads or reloads.
-        </p>
+        <CodeEditor language={language} value={query} onChange={setQuery} minHeight="220px" autoFocus />
+        <p className="muted hint">{hint}</p>
 
         <div className="field-row">
           <button type="button" className="btn" onClick={runQuery} disabled={running || !query.trim()}>
-            {running ? 'Running…' : 'Run query'}
+            {running ? 'Running…' : runLabel}
           </button>
           {result && (
             <span className="muted">
@@ -128,7 +153,7 @@ function QueryEditorDialog({ label, initialQuery, queryCtx, run, onSave, onClose
 
         {result && (
           result.columns.length === 0 ? (
-            <p className="muted">Query ran, but returned no rows.</p>
+            <p className="muted">Ran, but returned no rows.</p>
           ) : (
             <div className="query-result-wrap">
               <table className="query-result-table">
@@ -147,7 +172,7 @@ function QueryEditorDialog({ label, initialQuery, queryCtx, run, onSave, onClose
 
         <div className="form-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn primary" onClick={() => onSave(query)} disabled={!query.trim()}>Use this query</button>
+          <button type="button" className="btn primary" onClick={() => onSave(query)} disabled={!query.trim()}>{saveLabel}</button>
         </div>
       </div>
     </dialog>

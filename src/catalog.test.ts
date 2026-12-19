@@ -96,6 +96,15 @@ describe('normalizeLayerSource', () => {
     expect(normalizeLayerSource({ kind: 'duckdb', duckdb: { notAQuery: 'x' } }).duckdb).toBeUndefined();
   });
 
+  it('keeps an already-current Protobuf layer', () => {
+    const protobuf = { schema: 'message P { double lon = 1; }', messageType: 'P', rowsField: 'rows', delimited: true };
+    expect(normalizeLayerSource({ kind: 'protobuf', render: 'heatmap', protobuf })).toEqual({ kind: 'protobuf', render: 'heatmap', protobuf });
+  });
+
+  it('drops a corrupt protobuf object (no schema/messageType) rather than keep a half-formed one', () => {
+    expect(normalizeLayerSource({ kind: 'protobuf', protobuf: { schema: 'x' } })).toEqual({ kind: 'protobuf', render: 'scatterplot', protobuf: undefined });
+  });
+
   it("defaults a pre-split WFS layer (no render choice existed) to 'geojson'", () => {
     expect(normalizeLayerSource({ kind: 'wfs' })).toEqual({ kind: 'wfs', render: 'geojson' });
   });

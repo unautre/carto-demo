@@ -178,6 +178,12 @@ export const SOURCE_KINDS: Record<SourceKind, SourceKindInfo> = {
     defaultRender: 'scatterplot',
     style: neutralStyle, controls: [], accessorCapable: [],
   },
+  protobuf: {
+    label: 'Protobuf', icon: '⬢',
+    hint: 'Rows decoded from a binary protobuf file (with your .proto schema), drawn with the chosen render kind.',
+    defaultRender: 'scatterplot',
+    style: neutralStyle, controls: [], accessorCapable: [],
+  },
 };
 
 /**
@@ -259,12 +265,13 @@ const isDeckLayerKind = (v: unknown): v is DeckLayerKind => typeof v === 'string
  * layer ('scatterplot', 'path', …), and a ClickHouse layer's render kind lived nested inside
  * `clickhouse.render` instead of at the top level — both upgrade into the new shape here.
  */
-export function normalizeLayerSource(raw: unknown): Pick<LayerNode, 'kind' | 'render' | 'clickhouse' | 'duckdb'> {
+export function normalizeLayerSource(raw: unknown): Pick<LayerNode, 'kind' | 'render' | 'clickhouse' | 'duckdb' | 'protobuf'> {
   const c = (raw ?? {}) as {
     kind?: unknown;
     render?: unknown;
     clickhouse?: { render?: unknown; [k: string]: unknown };
     duckdb?: { [k: string]: unknown };
+    protobuf?: { [k: string]: unknown };
   };
   if (isDeckLayerKind(c.kind)) return { kind: 'url', render: c.kind };
   if (c.kind === 'clickhouse') {
@@ -284,6 +291,18 @@ export function normalizeLayerSource(raw: unknown): Pick<LayerNode, 'kind' | 're
     const dd = c.duckdb;
     const duckdbParams: LayerNode['duckdb'] = dd && typeof dd.query === 'string' ? { query: dd.query } : undefined;
     return { kind: 'duckdb', render: isDeckLayerKind(c.render) ? c.render : 'scatterplot', duckdb: duckdbParams };
+  }
+  if (c.kind === 'protobuf') {
+    const pb = c.protobuf;
+    const protobufParams: LayerNode['protobuf'] = pb && typeof pb.schema === 'string' && typeof pb.messageType === 'string'
+      ? {
+          schema: pb.schema,
+          messageType: pb.messageType,
+          rowsField: typeof pb.rowsField === 'string' ? pb.rowsField : undefined,
+          delimited: pb.delimited === true,
+        }
+      : undefined;
+    return { kind: 'protobuf', render: isDeckLayerKind(c.render) ? c.render : 'scatterplot', protobuf: protobufParams };
   }
   if (c.kind === 'wfs') return { kind: 'wfs', render: isDeckLayerKind(c.render) ? c.render : 'geojson' };
   if (c.kind === 'wms') return { kind: 'wms', render: undefined };

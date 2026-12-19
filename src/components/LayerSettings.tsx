@@ -9,8 +9,9 @@ import { fetchDuckDbRows } from '../sources/duckdb';
 import type { QueryTemplateContext } from '../sources/queryTemplate';
 import type { Action } from '../state';
 import { WFS_JSON_FORMAT } from '../sources/ogc';
-import type { ClickHouseParams, DataFilterConfig, DeckLayerKind, DuckDbParams, LayerNode, LayerStyle, PropertyMode, PropertyValue, TimeUnit, WfsParams, WmsParams } from '../types';
+import type { ClickHouseParams, DataFilterConfig, DeckLayerKind, DuckDbParams, LayerNode, LayerStyle, PropertyMode, PropertyValue, ProtobufParams, TimeUnit, WfsParams, WmsParams } from '../types';
 import { CodeEditor } from './CodeEditor';
+import { ProtobufFields } from './ProtobufFields';
 import { QueryField } from './QueryField';
 import { WfsFormatSelect } from './WfsFormatSelect';
 
@@ -138,6 +139,8 @@ export function LayerSettings({ layer, dispatch, depth, timestamp, queryCtx }: P
     dispatch({ type: 'update', id: layer.id, patch: { clickhouse: { ...layer.clickhouse!, ...patch } } });
   const setDuckdb = (patch: Partial<DuckDbParams>) =>
     dispatch({ type: 'update', id: layer.id, patch: { duckdb: { ...layer.duckdb!, ...patch } } });
+  const setProtobuf = (patch: Partial<ProtobufParams>) =>
+    dispatch({ type: 'update', id: layer.id, patch: { protobuf: { ...layer.protobuf!, ...patch } } });
   const setDataFilter = (patch: Partial<DataFilterConfig>) =>
     dispatch({ type: 'update', id: layer.id, patch: { dataFilter: { ...(layer.dataFilter ?? DEFAULT_DATA_FILTER), ...patch } } });
   const [filterError, setFilterError] = useState(() => (layer.dataFilter ? compileFilterValue(layer.dataFilter.getFilterValue).error : undefined));
@@ -337,6 +340,8 @@ export function LayerSettings({ layer, dispatch, depth, timestamp, queryCtx }: P
           />
         </>
       )}
+
+      {layer.protobuf && <ProtobufFields url={layer.url} params={layer.protobuf} onChange={setProtobuf} queryCtx={queryCtx} />}
 
       {layer.kind !== 'wms' && (
         <>

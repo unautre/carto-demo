@@ -10,7 +10,7 @@ export interface Duration {
 
 export type DeckLayerKind = 'scatterplot' | 'geojson' | 'path' | 'arc' | 'hexagon' | 'heatmap';
 /** Where a layer's rows come from — independent of how they're drawn (see `DeckLayerKind`/`LayerNode.render`). */
-export type SourceKind = 'url' | 'wms' | 'wfs' | 'clickhouse' | 'duckdb';
+export type SourceKind = 'url' | 'wms' | 'wfs' | 'clickhouse' | 'duckdb' | 'protobuf';
 
 /** [west, south, east, north] in degrees */
 export type Bounds = [number, number, number, number];
@@ -75,6 +75,20 @@ export interface DuckDbParams {
   query: string;
 }
 
+export interface ProtobufParams {
+  /** `.proto` schema text (proto2 or proto3) describing the file at `LayerNode.url` */
+  schema: string;
+  /** fully-qualified root message type, e.g. "mypkg.Dataset" */
+  messageType: string;
+  /**
+   * Dotted path to the repeated field holding the rows, e.g. "rows" or "data.points". Empty = the
+   * message's only repeated field if it has exactly one, else the whole message.
+   */
+  rowsField?: string;
+  /** the file is a stream of length-delimited messages (one per row) rather than a single message */
+  delimited?: boolean;
+}
+
 export interface DataFilterConfig {
   enabled: boolean;
   /**
@@ -105,13 +119,14 @@ export interface LayerNode {
   kind: SourceKind;
   /** how rows are drawn — a real choice for every source except 'wms' (raster tiles draw themselves) */
   render?: DeckLayerKind;
-  /** data URL for deck.gl layers, service endpoint for WMS / WFS / ClickHouse; unused for 'duckdb' */
+  /** data URL for deck.gl / Protobuf layers, service endpoint for WMS / WFS / ClickHouse; unused for 'duckdb' */
   url: string;
   style: LayerStyle;
   wms?: WmsParams;
   wfs?: WfsParams;
   clickhouse?: ClickHouseParams;
   duckdb?: DuckDbParams;
+  protobuf?: ProtobufParams;
   /** deck.gl DataFilterExtension, applied to every non-WMS layer kind */
   dataFilter?: DataFilterConfig;
   /** known extent, e.g. from GetCapabilities */

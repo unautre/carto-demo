@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { fetchClickHouseRows, clickhouseQueryUrl, type QueryTemplateContext } from './sources/clickhouse';
 import { fetchDuckDbRows, duckdbQueryKey } from './sources/duckdb';
 import { parseGml } from './sources/gml';
+import { fetchProtobufRows, protobufKey } from './sources/protobuf';
 import { wfsGetFeatureUrl } from './sources/ogc';
 import type { Bounds, DeckLayerKind, LayerNode } from './types';
 
@@ -179,6 +180,7 @@ export function sourceUrl(layer: LayerNode): string {
   if (layer.kind === 'wfs' && layer.wfs) return wfsGetFeatureUrl(layer.url, layer.wfs);
   if (layer.kind === 'clickhouse' && layer.clickhouse) return clickhouseQueryUrl(layer.url, layer.clickhouse);
   if (layer.kind === 'duckdb' && layer.duckdb) return duckdbQueryKey(layer.duckdb);
+  if (layer.kind === 'protobuf' && layer.protobuf) return protobufKey(layer.url, layer.protobuf);
   return layer.url;
 }
 
@@ -254,6 +256,8 @@ class DataStore {
           json = (await fetchClickHouseRows(layer.url, layer.clickhouse, ctx)).data;
         } else if (layer.kind === 'duckdb' && layer.duckdb) {
           json = (await fetchDuckDbRows(layer.duckdb, ctx)).data;
+        } else if (layer.kind === 'protobuf' && layer.protobuf) {
+          json = await fetchProtobufRows(layer.url, layer.protobuf);
         } else {
           const res = await fetch(sourceUrl(layer));
           if (!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);

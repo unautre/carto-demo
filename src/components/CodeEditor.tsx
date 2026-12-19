@@ -26,7 +26,8 @@ const appTheme = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted)' },
 });
 
-export type CodeEditorLanguage = 'sql' | 'javascript';
+/** 'plain': no syntax mode — e.g. a `.proto` schema, which has no CodeMirror 6 language package. */
+export type CodeEditorLanguage = 'sql' | 'javascript' | 'plain';
 
 interface CodeEditorProps {
   value: string;
@@ -39,9 +40,12 @@ interface CodeEditorProps {
   onBlur?: () => void;
 }
 
-/** A CodeMirror 6 editor (syntax highlighting + basic completion) shared by every SQL and JS code field in the app. */
+/** A CodeMirror 6 editor (syntax highlighting + basic completion) shared by every SQL, JS and .proto code field in the app. */
 export function CodeEditor({ value, onChange, language, placeholder, minHeight = '80px', autoFocus, onBlur }: CodeEditorProps) {
-  const extensions = useMemo(() => [language === 'sql' ? sql() : javascript(), EditorView.lineWrapping, appTheme], [language]);
+  const extensions = useMemo(
+    () => [...(language === 'sql' ? [sql()] : language === 'javascript' ? [javascript()] : []), EditorView.lineWrapping, appTheme],
+    [language],
+  );
 
   return (
     <ReactCodeMirror

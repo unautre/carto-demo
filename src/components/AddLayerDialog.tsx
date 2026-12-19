@@ -5,11 +5,14 @@ import { fetchDuckDbRows } from '../sources/duckdb';
 import type { QueryTemplateContext } from '../sources/queryTemplate';
 import { fetchWfsCapabilities, fetchWmsCapabilities, isJsonFormat, WFS_JSON_FORMAT, type Capabilities, type CapabilityLayer } from '../sources/ogc';
 import { unionBounds } from '../data';
-import type { DeckLayerKind, LayerNode } from '../types';
+import type { DeckLayerKind, LayerNode, ProtobufParams } from '../types';
+import { ProtobufFields, SAMPLE_PROTO_SCHEMA } from './ProtobufFields';
 import { QueryField } from './QueryField';
 import { WfsFormatSelect } from './WfsFormatSelect';
 
-type Tab = 'url' | 'wms' | 'wfs' | 'clickhouse' | 'duckdb';
+type Tab = 'url' | 'wms' | 'wfs' | 'clickhouse' | 'duckdb' | 'protobuf';
+
+const TABS: Tab[] = ['url', 'wms', 'wfs', 'clickhouse', 'duckdb', 'protobuf'];
 
 /** Shared by every source's form: a plain dropdown to pick how the rows are drawn. */
 function RenderSelect({ value, onChange }: { value: DeckLayerKind; onChange: (k: DeckLayerKind) => void }) {
@@ -51,9 +54,9 @@ export function AddLayerDialog({ onAdd, onClose, queryCtx }: Props) {
           <button className="icon-btn" onClick={onClose} aria-label="Close">✕</button>
         </header>
         <nav className="tabs" role="tablist">
-          {(['url', 'wms', 'wfs', 'clickhouse', 'duckdb'] as Tab[]).map((t) => (
+          {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} className={`tab ${tab === t ? 'active' : ''}`} onClick={() => setTab(t)}>
-              {t === 'clickhouse' ? 'ClickHouse' : t === 'duckdb' ? 'DuckDB' : t.toUpperCase()}
+              {t === 'url' || t === 'wms' || t === 'wfs' ? t.toUpperCase() : SOURCE_KINDS[t].label}
             </button>
           ))}
         </nav>
@@ -62,6 +65,7 @@ export function AddLayerDialog({ onAdd, onClose, queryCtx }: Props) {
         {tab === 'wfs' && <ServiceForm service="WFS" onAdd={add} />}
         {tab === 'clickhouse' && <ClickHouseForm onAdd={add} queryCtx={queryCtx} />}
         {tab === 'duckdb' && <DuckDbForm onAdd={add} queryCtx={queryCtx} />}
+        {tab === 'protobuf' && <ProtobufForm onAdd={add} queryCtx={queryCtx} />}
         <label className="check zoom-check">
           <input type="checkbox" checked={zoom} onChange={(e) => setZoom(e.target.checked)} />
           Zoom to the layer after adding
@@ -354,6 +358,39 @@ function DuckDbForm({ onAdd, queryCtx }: { onAdd: (l: LayerNode) => void; queryC
       </label>
       <div className="form-actions">
         <button className="btn primary" type="submit" disabled={!query.trim()}>Add DuckDB layer</button>
+      </div>
+    </form>
+  );
+}
+
+function ProtobufForm({ onAdd, queryCtx }: { onAdd: (l: LayerNode) => void; queryCtx: QueryTemplateContext }) {
+  const [url, setUrl] = useState('');
+  const [params, setParams] = useState<ProtobufParams>({ schema: SAMPLE_PROTO_SCHEMA, messageType: 'Dataset' });
+  const [render, setRender] = useState<DeckLayerKind>(SOURCE_KINDS.protobuf.defaultRender!);
+  const [name, setName] = useState('');
+
+  return (
+    <form
+      className="form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onAdd(makeLayer('protobuf', render, name.trim() || 'Protobuf layer', url.trim(), { protobuf: params }));
+      }}
+    >
+      <p className="muted hint">{SOURCE_KINDS.protobuf.hint} Gzipped files are decompressed automatically.</p>
+      <label className="field">
+        <span>Data URL (binary protobuf, CORS-enabled)</span>
+        <input type="url" required value={url} placeholder="https://example.com/data.pb" onChange={(e) => setUrl(e.target.value)} />
+      </label>
+      <ProtobufFields url={url.trim()} params={params} onChange={(patch) => setParams((p) => ({ ...p, ...patch }))} queryCtx={queryCtx} />
+      <RenderSelect value={render} onChange={setRender} />
+      <p className="muted hint">{RENDER_KINDS[render].hint}</p>
+      <label className="field">
+        <span>Name</span>
+        <input value={name} placeholder="Protobuf layer" onChange={(e) => setName(e.target.value)} />
+      </label>
+      <div className="form-actions">
+        <button className="btn primary" type="submit" disabled={!params.schema.trim() || !params.messageType.trim()}>Add Protobuf layer</button>
       </div>
     </form>
   );
