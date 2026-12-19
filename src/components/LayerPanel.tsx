@@ -43,10 +43,12 @@ interface Props {
   onAddLayer: () => void;
   timestamp: number;
   basemap: BasemapConfig;
+  /** MapLibre basemap load error, shown as ⚠ on the basemap row */
+  basemapError?: string;
   queryCtx: QueryTemplateContext;
 }
 
-export function LayerPanel({ tree, dispatch, onZoomTo, onAddLayer, timestamp, basemap, queryCtx }: Props) {
+export function LayerPanel({ tree, dispatch, onZoomTo, onAddLayer, timestamp, basemap, basemapError, queryCtx }: Props) {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [openSettings, setOpenSettings] = useState<string | null>(null);
@@ -111,7 +113,7 @@ export function LayerPanel({ tree, dispatch, onZoomTo, onAddLayer, timestamp, ba
           </div>
         </header>
 
-        <BasemapSettings basemap={basemap} dispatch={dispatch} />
+        <BasemapSettings basemap={basemap} dispatch={dispatch} error={basemap.mode === 'maplibre' ? basemapError : undefined} />
 
         <DndContext
           sensors={sensors}

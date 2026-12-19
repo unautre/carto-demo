@@ -153,13 +153,24 @@ export interface DropTarget {
   position: DropPosition;
 }
 
+/**
+ * 'raster': XYZ tiles drawn by deck.gl itself (a `TileLayer`).
+ * 'maplibre': a MapLibre GL style drawn by maplibre-gl in its own canvas underneath deck.gl's, following its camera.
+ */
+export type BasemapMode = 'raster' | 'maplibre';
+
 export interface BasemapConfig {
   enabled: boolean;
-  /** XYZ tile URL template, e.g. "https://tile.openstreetmap.org/{z}/{x}/{y}.png" */
+  /** missing in saves from before MapLibre support = 'raster' (see `normalizeBasemap`) */
+  mode: BasemapMode;
+  /** XYZ tile URL template, e.g. "https://tile.openstreetmap.org/{z}/{x}/{y}.png". Used in 'raster' mode. */
   url: string;
+  /** Used in 'raster' mode; a MapLibre style sets its own per-source zoom range. */
   maxZoom: number;
-  /** shown bottom-right of the map */
+  /** shown bottom-right of the map in 'raster' mode; in 'maplibre' mode, MapLibre shows its sources' own attribution */
   attribution: string;
+  /** MapLibre style: either a style.json URL, or the style JSON itself (text starting with `{`). Used in 'maplibre' mode. */
+  maplibreStyle: string;
 }
 
 export type WidgetKind = 'zoom' | 'compass' | 'resetView' | 'gimbal' | 'fullscreen' | 'screenshot' | 'theme' | 'loading' | 'scale' | 'timeline';

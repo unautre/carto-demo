@@ -2,7 +2,7 @@
 
 How the code is organised and why it is built the way it is. For what the app does from a user's point of view, see the [README](../README.md).
 
-Stack: React 19, deck.gl 9.4 (the `@deck.gl/*` submodules, not the umbrella package), dnd-kit, CodeMirror 6, DuckDB-WASM, protobuf.js. Built with Vite, tested with Vitest, type-checked by `tsc --noEmit` as part of `npm run build`.
+Stack: React 19, deck.gl 9.4 (the `@deck.gl/*` submodules, not the umbrella package), dnd-kit, CodeMirror 6, DuckDB-WASM, protobuf.js, maplibre-gl (optional basemap, lazy-loaded). Built with Vite, tested with Vitest, type-checked by `tsc --noEmit` as part of `npm run build`.
 
 ## Core idea: source × render kind
 
@@ -84,6 +84,28 @@ Each style property (`color`, `opacity`, `radius`, `lineWidth`, `lineColor`) is 
 
 `layers/filterFadeExtension.ts` is the app's only hand-written shader. The fragment shader fades opacity from 0 at the range start to 1 at the range end. It keeps its own copy of the per-row filter value, because it can't read `DataFilterExtension`'s internal one, and reads a `[min, max]` uniform. A uniform update is essentially free on every Timeline tick, whereas a JS accessor would need the whole colour buffer recomputed and re-uploaded.
 
+## Basemap
+
+`BasemapConfig.mode` picks how the basemap is drawn:
+
+- **`raster`** (the default, and what every save from before MapLibre support becomes): `basemapLayer` (`layers/deckLayers.ts`) is a deck.gl `TileLayer` of XYZ tiles, the bottom-most deck.gl layer.
+- **`maplibre`**: `components/MapLibreBasemap.tsx` creates a `maplibregl.Map` in its own `<div>` *underneath* the deck.gl canvas. It's non-interactive and follows deck.gl's React-controlled `viewState` with `jumpTo`, so the controller, widgets and zoom-to are unchanged. deck.gl's Web Mercator zoom levels match MapLibre's (512px tiles). This is the "overlaid" setup: deck.gl layers always draw above the whole basemap, labels included. Drawing them *between* MapLibre layers would need `@deck.gl/maplibre`'s interleaved `MapboxOverlay`, with MapLibre owning the camera and the WebGL context, which is a larger refactor of `App.tsx`. `@deck.gl/maplibre` is installed but not used yet.
+
+Details that matter:
+
+- **Lazy loading.** `MapLibreBasemap` is a `React.lazy` chunk and the style editor support is a dynamic `import()`, so maplibre-gl (~1 MB) and the style spec (~150 KB) download only once MapLibre mode is used. `src/maplibre/style.ts` (defaults, `parseMaplibreStyle`) is imported by the main bundle, so it must stay free of runtime imports from either package.
+- **Worker URL.** maplibre-gl 6 finds its worker relative to its own module URL, which breaks once Vite pre-bundles (dev) or bundles (build) it ("Worker failed to load"). `MapLibreBasemap.tsx` imports `maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url` and passes it to `setWorkerUrl`, with `worker.format: 'es'` in `vite.config.ts`.
+- **CSS order.** `maplibre-gl.css` loads with the lazy chunk, after `styles.css`, and sets `.maplibregl-map { position: relative }` on the container. The container's own rule uses two classes (`.map .maplibre-basemap`) to keep winning.
+- **Errors.** MapLibre `error` events (style or tile loading) go to `App` state and show as ⚠ on the basemap row. `style.load` clears them.
+
+### Style editor
+
+`src/maplibre/styleEditor.ts` is CodeMirror support built on `@maplibre/maplibre-gl-style-spec`, the same package maplibre-gl validates with, so it follows the installed maplibre-gl version with no hand-maintained JSON Schema:
+
+- **Completion** (`styleCompletions`): the Lezer JSON tree gives the cursor's JSON path (`layers[1].paint`), and `specAtPath` resolves it against the spec reference (`latest`) from `$root`. Some reference entries are lists of variants picked by a sibling value: `paint`/`layout` by the enclosing layer's `"type"`, a source by its own `"type"`. When that value is missing, all variants are merged. It offers keys not yet present, enum values, booleans, and the style's own source ids for a layer's `"source"`. It copes with the broken JSON of a half-typed key.
+- **Lint** (`styleDiagnostics`): JSON syntax errors come from `jsonParseLinter`. Otherwise `validateStyleMin` runs, and the path that prefixes each message (`layers[1].paint.line-width: …`) is mapped back onto the tree so the exact key or array item is underlined.
+- `components/MapLibreStyleField.tsx` hosts it in `CodeEditor` (through its `extensions` prop) and saves on blur, if `parseMaplibreStyle` accepts the text.
+
 ## Widgets
 
 - `widgetCatalog.ts` lists deck.gl's own `@deck.gl/widgets` classes as `{ label, icon, hint, defaultPlacement, create }`. `WIDGET_KIND_ORDER` sets the panel order.
@@ -110,13 +132,15 @@ Each style property (`color`, `opacity`, `radius`, `lineWidth`, `lineColor`) is 
 | `src/data.ts` | `DataStore` (fetch/cache, via `src/sources/`), `normalise` row sniffing, extents |
 | `src/duration.ts` | `Duration` ↔ ms helpers |
 | `src/widgetCatalog.ts` | Widget catalog, default and saved widget settings |
+| `src/maplibre/style.ts` | MapLibre example style, URL-or-JSON parsing (no runtime maplibre imports) |
+| `src/maplibre/styleEditor.ts` | CodeMirror completion and lint for style JSON, from the MapLibre style spec |
 | `src/sources/ogc.ts` | WMS GetMap / WFS GetFeature URLs, GetCapabilities parsing |
 | `src/sources/gml.ts` | WFS GML → GeoJSON |
 | `src/sources/clickhouse.ts` | ClickHouse HTTP query URL and fetch |
 | `src/sources/duckdb.ts` | Lazy DuckDB-WASM engine, query, Arrow → rows |
 | `src/sources/protobuf.ts` | Fetch, gunzip and decode a protobuf file |
 | `src/sources/queryTemplate.ts` | `{{placeholder}}` interpolation |
-| `src/layers/deckLayers.ts` | Node → deck.gl layer, WMS tiles, basemap |
+| `src/layers/deckLayers.ts` | Node → deck.gl layer, WMS tiles, raster basemap, `normalizeBasemap` |
 | `src/layers/accessors.ts` | Compile and resolve style accessors |
 | `src/layers/accessorRuntime.ts` | `ACCESSOR_RUNTIME` helpers |
 | `src/layers/colors.ts` | Hex ↔ RGB(A) |
@@ -125,7 +149,9 @@ Each style property (`color`, `opacity`, `radius`, `lineWidth`, `lineColor`) is 
 | `src/layers/featureInfo.ts` | Click-to-inspect popup |
 | `src/components/LayerPanel.tsx` | Tree UI, drag and drop |
 | `src/components/LayerSettings.tsx` | Inline per-layer settings |
-| `src/components/BasemapSettings.tsx` | Basemap row and settings |
+| `src/components/BasemapSettings.tsx` | Basemap row and settings (raster fields, or the MapLibre style field) |
+| `src/components/MapLibreBasemap.tsx` | MapLibre map under the deck.gl canvas, following its view state (lazy) |
+| `src/components/MapLibreStyleField.tsx` | MapLibre style editor field |
 | `src/components/AddLayerDialog.tsx` | Add-layer dialog |
 | `src/components/ProtobufFields.tsx` | Protobuf fields shared by the dialog and settings |
 | `src/components/WfsFormatSelect.tsx` | WFS output-format select (GeoJSON / GML / server-listed formats) |

@@ -3,8 +3,9 @@ import { basemapLayer, DEFAULT_BASEMAP, normalizeBasemap } from './deckLayers';
 
 describe('normalizeBasemap', () => {
   it('keeps an already-current-shaped config, falling back field-by-field when corrupt', () => {
-    const config = { enabled: false, url: 'https://example.com/{z}/{x}/{y}.png', maxZoom: 12, attribution: 'Example' };
+    const config = { enabled: false, mode: 'maplibre' as const, url: 'https://example.com/{z}/{x}/{y}.png', maxZoom: 12, attribution: 'Example', maplibreStyle: 'https://example.com/style.json' };
     expect(normalizeBasemap(config)).toEqual(config);
+    expect(normalizeBasemap({ ...config, mode: 'bogus', maplibreStyle: ' ' })).toEqual({ ...config, mode: 'raster', maplibreStyle: DEFAULT_BASEMAP.maplibreStyle });
     expect(normalizeBasemap({ enabled: true })).toEqual({ ...DEFAULT_BASEMAP, enabled: true });
     expect(normalizeBasemap({ maxZoom: -1 })).toEqual(DEFAULT_BASEMAP);
     expect(normalizeBasemap({ url: '   ' })).toEqual(DEFAULT_BASEMAP);
@@ -18,6 +19,11 @@ describe('normalizeBasemap', () => {
     expect(normalizeBasemap('none')).toEqual({ ...DEFAULT_BASEMAP, enabled: false });
   });
 
+  it('treats a save from before MapLibre support as a raster basemap', () => {
+    const old = { enabled: true, url: 'https://example.com/{z}/{x}/{y}.png', maxZoom: 12, attribution: 'Example' };
+    expect(normalizeBasemap(old)).toEqual({ ...old, mode: 'raster', maplibreStyle: DEFAULT_BASEMAP.maplibreStyle });
+  });
+
   it('falls back to the default for missing or non-object/non-string input', () => {
     expect(normalizeBasemap(undefined)).toEqual(DEFAULT_BASEMAP);
     expect(normalizeBasemap(null)).toEqual(DEFAULT_BASEMAP);
@@ -29,6 +35,10 @@ describe('basemapLayer', () => {
   it('returns null when disabled or the URL is blank', () => {
     expect(basemapLayer({ ...DEFAULT_BASEMAP, enabled: false })).toBeNull();
     expect(basemapLayer({ ...DEFAULT_BASEMAP, url: '  ' })).toBeNull();
+  });
+
+  it('returns null in maplibre mode, which deck.gl does not draw', () => {
+    expect(basemapLayer({ ...DEFAULT_BASEMAP, mode: 'maplibre' })).toBeNull();
   });
 
   it('builds a tile layer from the configured URL/maxZoom when enabled', () => {

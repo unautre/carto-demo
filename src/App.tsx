@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import DeckGL from '@deck.gl/react';
 import { FlyToInterpolator, WebMercatorViewport, type MapViewState, type PickingInfo } from '@deck.gl/core';
 import { AddLayerDialog } from './components/AddLayerDialog';
@@ -12,6 +12,9 @@ import { useAppState } from './state';
 import { allLayers, renderOrder } from './tree';
 import { DEFAULT_TIMELINE_CONFIG, WIDGET_KIND_ORDER, WIDGET_KINDS } from './widgetCatalog';
 import type { Bounds, LayerNode, TreeNode } from './types';
+
+// maplibre-gl is only downloaded once a MapLibre basemap is actually shown.
+const MapLibreBasemap = lazy(() => import('./components/MapLibreBasemap'));
 
 const INITIAL_VIEW: MapViewState = { longitude: -122.3, latitude: 37.78, zoom: 10, pitch: 0, bearing: 0 };
 
@@ -27,6 +30,7 @@ export default function App() {
   const [viewState, setViewState] = useState<MapViewState>(INITIAL_VIEW);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
+  const [basemapError, setBasemapError] = useState<string | undefined>();
   const mapRef = useRef<HTMLDivElement>(null);
   const storeVersion = useDataStoreVersion();
 
@@ -155,8 +159,13 @@ export default function App() {
 
   return (
     <div className="app">
-      <LayerPanel tree={tree} dispatch={dispatch} onZoomTo={zoomTo} onAddLayer={() => setAdding(true)} timestamp={timestamp} basemap={basemap} queryCtx={queryCtx} />
+      <LayerPanel tree={tree} dispatch={dispatch} onZoomTo={zoomTo} onAddLayer={() => setAdding(true)} timestamp={timestamp} basemap={basemap} basemapError={basemapError} queryCtx={queryCtx} />
       <main className="map" ref={mapRef}>
+        {basemap.enabled && basemap.mode === 'maplibre' && (
+          <Suspense fallback={null}>
+            <MapLibreBasemap style={basemap.maplibreStyle} viewState={viewState} onError={setBasemapError} />
+          </Suspense>
+        )}
         <DeckGL
           viewState={viewState}
           onViewStateChange={({ viewState: v }) => setViewState(v as MapViewState)}
@@ -166,7 +175,7 @@ export default function App() {
           widgets={widgets}
         />
         <WidgetsPanel settings={widgetSettings} dispatch={dispatch} />
-        <div className="attribution">{basemap.enabled ? basemap.attribution : ''}</div>
+        <div className="attribution">{basemap.enabled && basemap.mode === 'raster' ? basemap.attribution : ''}</div>
         {notice && <div className="toast">{notice}</div>}
         <button
           className="btn reset"

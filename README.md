@@ -13,7 +13,7 @@ A small web app: a deck.gl map with a side panel to manage layers.
 - **Per-layer settings** (⚙): opacity, fill colour, radius, line width and line/stroke colour — each either a fixed value or a per-row JS accessor you write — data or service URL, WMS layers/format/version, WFS type/max features/axis swap/output format, ClickHouse query/render kind/database/credentials, DuckDB query/render kind, Protobuf schema/message type/rows field/delimited, a **data filter** (with a JS `getFilterValue` you write and a manual or Timeline-relative range), and Reload.
 - **Zoom to** (⌖) a layer or a whole group. Rename a layer or group by double-clicking its name.
 - The side panel is **resizable**: drag its bottom-right corner (240–720px) to make room for longer names or a wide code editor.
-- **Basemap**: a row at the top of the layer tree, styled like a layer — a checkbox to show/hide it and a ⚙ to configure its tile URL (any raster XYZ `{z}/{x}/{y}` server), max zoom and attribution. Defaults to OpenStreetMap's own tiles.
+- **Basemap**: a row at the top of the layer tree, styled like a layer — a checkbox to show/hide it and a ⚙ to configure it: either **XYZ raster tiles** (tile URL, max zoom, attribution; defaults to OpenStreetMap's own tiles) or a **MapLibre style** (vector or raster), given as a style.json URL or as the style JSON itself, edited with autocompletion and validation (see [MapLibre basemap](#maplibre-basemap)).
 - **Saved automatically**: the layer tree, basemap and widgets are saved in your browser (`localStorage`). **Reset demo** brings back the sample layers and the default basemap.
 - **Widgets**: the *Widgets* button (top right) toggles deck.gl's own map widgets on and off — Zoom, Compass, Reset view, Gimbal, Fullscreen, Screenshot, Widget theme (light/dark), Loading indicator, Scale bar, Timeline — each with its own corner placement.
 
@@ -54,6 +54,17 @@ In the GitHub repository, go to *Settings → Secrets and variables → Actions*
 | Variable | `DOCKERHUB_USERNAME` | Docker Hub user or organisation |
 | Secret | `DOCKERHUB_TOKEN` | Docker Hub access token with *Read & Write* scope |
 | Variable (optional) | `DOCKERHUB_IMAGE` | Repository name, `deckgl-layer-manager` by default |
+
+## MapLibre basemap
+
+In the basemap's ⚙ settings, set *Type* to *MapLibre style* and enter either:
+
+- a **style.json URL**, e.g. `https://tiles.openfreemap.org/styles/liberty`, or
+- the **style JSON** itself, following the [MapLibre style spec](https://maplibre.org/maplibre-style-spec/). *Example style* fills in a small keyless one (OpenFreeMap vector tiles) to start from.
+
+The editor suggests what's valid where the cursor is: root keys, source and layer keys, layer and source `type`s, the `paint` and `layout` properties of the layer's own type (`line-*` in a line layer, `fill-*` in a fill layer, …), enum values such as `"line-cap"`, and the style's own source ids for a layer's `"source"`. Suggestions show up as you type, or with Ctrl+Space. Spec errors are underlined; hover one to read it. The style is applied when you leave the editor.
+
+Your layers always draw above the whole MapLibre basemap, labels included. MapLibre shows its sources' attribution itself, bottom right. Symbol layers (labels, icons) need `glyphs` (and usually `sprite`) in the style, like in any MapLibre style.
 
 ## Data sources
 

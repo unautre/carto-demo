@@ -7,6 +7,7 @@ import { hexToRgb, type RGB, type RGBA } from './colors';
 import { dataStore } from '../data';
 import { dataFilterExtensionProps, type DataFilterContext } from './layerExtensions';
 import { fetchWmsImage, wmsGetMapUrl } from '../sources/ogc';
+import { DEFAULT_MAPLIBRE_STYLE } from '../maplibre/style';
 import type { BasemapConfig, Bounds, DeckLayerKind, LayerNode, LayerStyle, PropertyValue } from '../types';
 
 /** Light-to-strong ramp from the layer colour, used by aggregation layers. */
@@ -22,9 +23,11 @@ function colorRamp(hex: string): RGB[] {
 /** A configurable basemap defaults to OpenStreetMap's own (keyless, CORS-enabled) tile server. */
 export const DEFAULT_BASEMAP: BasemapConfig = {
   enabled: true,
+  mode: 'raster',
   url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   maxZoom: 19,
   attribution: '© OpenStreetMap contributors',
+  maplibreStyle: DEFAULT_MAPLIBRE_STYLE,
 };
 
 type TileBBox = { west: number; south: number; east: number; north: number };
@@ -46,11 +49,15 @@ export function normalizeBasemap(raw: unknown): BasemapConfig {
     url: typeof c.url === 'string' && c.url.trim() ? c.url : DEFAULT_BASEMAP.url,
     maxZoom: typeof c.maxZoom === 'number' && Number.isFinite(c.maxZoom) && c.maxZoom > 0 ? c.maxZoom : DEFAULT_BASEMAP.maxZoom,
     attribution: typeof c.attribution === 'string' ? c.attribution : DEFAULT_BASEMAP.attribution,
+    // Missing before MapLibre support existed: those saves were all raster.
+    mode: c.mode === 'maplibre' ? 'maplibre' : 'raster',
+    maplibreStyle: typeof c.maplibreStyle === 'string' && c.maplibreStyle.trim() ? c.maplibreStyle : DEFAULT_BASEMAP.maplibreStyle,
   };
 }
 
+/** The deck.gl layer for a 'raster' basemap; null otherwise ('maplibre' is drawn by components/MapLibreBasemap.tsx, not deck.gl). */
 export function basemapLayer(config: BasemapConfig): Layer | null {
-  if (!config.enabled || !config.url.trim()) return null;
+  if (!config.enabled || config.mode !== 'raster' || !config.url.trim()) return null;
   return new TileLayer<ImageBitmap | string>({
     id: 'basemap',
     data: config.url,

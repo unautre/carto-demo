@@ -292,6 +292,11 @@ button, input, select { font: inherit; color: inherit; }
   color: #333;
 }
 .attribution:empty { display: none; }
+/* MapLibre basemap: its own canvas, underneath deck.gl's (which comes later in the DOM). Two classes, to
+   win over maplibre-gl.css's own `.maplibregl-map { position: relative }`, which loads later (lazily). */
+.map .maplibre-basemap { position: absolute; inset: 0; }
+/* deck.gl's canvas covers it, so its attribution links can't be clicked anyway; keep it readable and out of the way. */
+.map .maplibre-basemap .maplibregl-ctrl-attrib { font-size: 11px; }
 .reset { position: absolute; left: 12px; bottom: 12px; box-shadow: var(--shadow); background: var(--bg); }
 .toast {
   position: absolute;
